@@ -124,11 +124,15 @@ public class FileStorageService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "File path cannot be null or empty.");
         }
         try {
-            Path parsed = Paths.get(relativePath).getFileName();
-            if (parsed == null) {
+            String clean = relativePath.trim();
+            if (clean.matches("^/[a-zA-Z]:.*")) {
+                clean = clean.substring(1);
+            }
+            int lastSlash = Math.max(clean.lastIndexOf('/'), clean.lastIndexOf('\\'));
+            String filename = lastSlash >= 0 ? clean.substring(lastSlash + 1) : clean;
+            if (filename.isBlank()) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid file path: " + relativePath);
             }
-            String filename = parsed.toString();
             Path filePath = this.storageLocation.resolve(filename).normalize();
             if (!filePath.startsWith(this.storageLocation)) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot access file outside current storage directory.");

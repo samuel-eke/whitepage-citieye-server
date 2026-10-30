@@ -66,6 +66,8 @@ public class FieldOfficerDomainApiTest {
                                                 "OR phone_number IN ('08011111111', '08022222222') " +
                                                 "OR nin IN ('11111111111', '22222222222')");
 
+                jdbcTemplate.execute("DELETE FROM health.hospitals WHERE hospital_name = 'Edo Central Specialist Hospital' OR registered_by_officer_code = 'CIT-OFR-ED-ORE-000001'");
+
                 jdbcTemplate.execute(
                                 "INSERT INTO auth.admin_user (first_name, last_name, phone_number, email, state_of_origin, state_of_residence, gender, nin, address, role, password, citizen_code, lga, residence_lga, specialty) "
                                                 +
@@ -237,6 +239,75 @@ public class FieldOfficerDomainApiTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(requestBody))
                                 .andExpect(status().isBadRequest());
+        }
+
+        @Test
+        public void logHealthRecord_withRegisteredHospital_tiesRecordToHospital() throws Exception {
+                String healthOfficerToken = jwtTokenService.generateToken("CIT-OFR-ED-ORE-000001",
+                                List.of("field_officer_health", "SUBMIT_HEALTH_REPORT"));
+
+                // Register a hospital first
+                String hospitalPayload = """
+                                {
+                                    "hospitalName": "Edo Central Specialist Hospital",
+                                    "hospitalType": "SPECIALIST_HOSPITAL",
+                                    "category": "PUBLIC",
+                                    "state": "Edo",
+                                    "lga": "Oredo",
+                                    "address": "100 Hospital Way, Benin City",
+                                    "bedCapacity": 80,
+                                    "hasEmergencyServices": true
+                                }
+                                """;
+
+                String hospitalResponse = mockMvc.perform(post("/api/field-officers/health/hospitals")
+                                .header(HttpHeaders.AUTHORIZATION, healthOfficerToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(hospitalPayload))
+                                .andExpect(status().isCreated())
+                                .andReturn().getResponse().getContentAsString();
+
+                Long hospitalId = com.jayway.jsonpath.JsonPath.parse(hospitalResponse).read("$.id", Long.class);
+
+                // Log health record referencing the registered hospital ID
+                String recordPayload = """
+                                {
+                                    "citizenCode": "CTI-ED-ORE-000123",
+                                    "recordType": "SCREENING",
+                                    "description": "Adolescent vision and auditory screening",
+                                    "hospitalId": %d
+                                }
+                                """.formatted(hospitalId);
+
+                mockMvc.perform(post("/api/field-officers/health/records")
+                                .header(HttpHeaders.AUTHORIZATION, healthOfficerToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(recordPayload))
+                                .andExpect(status().isCreated())
+                                .andExpect(jsonPath("$.message").value("Health record logged successfully."))
+                                .andExpect(jsonPath("$.recordId").value(1L));
+        }
+
+        @Test
+        public void logHealthRecord_withNonExistentHospital_returnsBadRequest() throws Exception {
+                String healthOfficerToken = jwtTokenService.generateToken("CIT-OFR-ED-ORE-000001",
+                                List.of("field_officer_health", "SUBMIT_HEALTH_REPORT"));
+
+                String recordPayload = """
+                                {
+                                    "citizenCode": "CTI-ED-ORE-000123",
+                                    "recordType": "SCREENING",
+                                    "description": "Screening test",
+                                    "hospitalId": 999999
+                                }
+                                """;
+
+                mockMvc.perform(post("/api/field-officers/health/records")
+                                .header(HttpHeaders.AUTHORIZATION, healthOfficerToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(recordPayload))
+                                .andExpect(status().isBadRequest())
+                                .andExpect(jsonPath("$.message").value("Hospital not found with ID: 999999"));
         }
 
         @Test

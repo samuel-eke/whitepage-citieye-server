@@ -51,6 +51,13 @@ public class HealthRecord {
     @Column(name = "logged_at", nullable = false)
     private OffsetDateTime loggedAt;
 
+    @Column(name = "hospital_id")
+    private Long hospitalId;
+
+    @Size(max = 255)
+    @Column(name = "hospital_name", length = 255)
+    private String hospitalName;
+
     // --- Early Childhood Fields (Ages 0-5) ---
     @Column(name = "early_has_received_vaccines")
     private Boolean earlyHasReceivedVaccines;

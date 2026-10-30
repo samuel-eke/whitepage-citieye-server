@@ -17,4 +17,14 @@ public interface UserAuthPublicService {
      *         or empty if not found or no state is set
      */
     Optional<String> getOfficerStateOfResidence(String officerCode);
+
+    /**
+     * Resolves the LGA of residence for an officer or administrative user by citizen/officer code.
+     *
+     * @param officerCode the citizen code of the officer
+     * @return an Optional containing the residence LGA, or empty if not found or not set
+     */
+    default Optional<String> getOfficerResidenceLga(String officerCode) {
+        return Optional.empty();
+    }
 }

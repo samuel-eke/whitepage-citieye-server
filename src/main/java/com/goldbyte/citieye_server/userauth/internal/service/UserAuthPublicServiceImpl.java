@@ -27,4 +27,17 @@ public class UserAuthPublicServiceImpl implements UserAuthPublicService {
                 .filter(user -> user.getStateOfResidence() != null)
                 .map(user -> user.getStateOfResidence().name().replace('_', ' '));
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> getOfficerResidenceLga(String officerCode) {
+        if (officerCode == null || officerCode.isBlank()) {
+            return Optional.empty();
+        }
+        return adminUserRepository.findFirstByCitizenCode(officerCode.trim())
+                .map(user -> user.getResidenceLga() != null && !user.getResidenceLga().isBlank()
+                        ? user.getResidenceLga()
+                        : user.getLga())
+                .filter(lga -> lga != null && !lga.isBlank());
+    }
 }

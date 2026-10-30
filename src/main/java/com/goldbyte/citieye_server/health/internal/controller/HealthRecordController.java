@@ -5,6 +5,7 @@ import com.goldbyte.citieye_server.citizen_profile.CitizenTargetingParams;
 import com.goldbyte.citieye_server.health.internal.model.HealthQuestion;
 import com.goldbyte.citieye_server.health.internal.model.HealthRecord;
 import com.goldbyte.citieye_server.health.internal.repo.HealthRecordRepository;
+import com.goldbyte.citieye_server.health.internal.repo.HospitalRepository;
 import com.goldbyte.citieye_server.health.internal.service.HealthQuestionRegistry;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -35,15 +36,18 @@ public class HealthRecordController {
     private EntityManager em;
 
     private final HealthRecordRepository healthRecordRepository;
+    private final HospitalRepository hospitalRepository;
     private final CitizenProfilePublicService citizenProfilePublicService;
     private final HealthQuestionRegistry healthQuestionRegistry;
     private final ApplicationEventPublisher eventPublisher;
 
     public HealthRecordController(HealthRecordRepository healthRecordRepository,
+                                  HospitalRepository hospitalRepository,
                                   CitizenProfilePublicService citizenProfilePublicService,
                                   HealthQuestionRegistry healthQuestionRegistry,
                                   ApplicationEventPublisher eventPublisher) {
         this.healthRecordRepository = healthRecordRepository;
+        this.hospitalRepository = hospitalRepository;
         this.citizenProfilePublicService = citizenProfilePublicService;
         this.healthQuestionRegistry = healthQuestionRegistry;
         this.eventPublisher = eventPublisher;
@@ -230,6 +234,18 @@ public class HealthRecordController {
         record.setNotes(request.getNotes() != null ? request.getNotes().trim() : null);
         record.setLoggedAt(OffsetDateTime.now());
 
+        // Associate hospital if provided
+        if (request.getHospitalId() != null) {
+            var hospitalOpt = hospitalRepository.findById(request.getHospitalId());
+            if (hospitalOpt.isEmpty()) {
+                return ResponseEntity.badRequest().body(Map.of("message", "Hospital not found with ID: " + request.getHospitalId()));
+            }
+            record.setHospitalId(request.getHospitalId());
+            record.setHospitalName(hospitalOpt.get().getHospitalName());
+        } else if (request.getHospitalName() != null && !request.getHospitalName().isBlank()) {
+            record.setHospitalName(request.getHospitalName().trim());
+        }
+
         // Map questionnaire fields
         mapQuestionnaireFields(request, record);
 
@@ -301,6 +317,18 @@ public class HealthRecordController {
                     record.setRecordType(request.getRecordType().trim().toUpperCase());
                     record.setDescription(request.getDescription().trim());
                     record.setNotes(request.getNotes() != null ? request.getNotes().trim() : null);
+
+                    // Associate hospital if provided
+                    if (request.getHospitalId() != null) {
+                        var hospitalOpt = hospitalRepository.findById(request.getHospitalId());
+                        if (hospitalOpt.isEmpty()) {
+                            return ResponseEntity.badRequest().body(Map.of("message", "Hospital not found with ID: " + request.getHospitalId()));
+                        }
+                        record.setHospitalId(request.getHospitalId());
+                        record.setHospitalName(hospitalOpt.get().getHospitalName());
+                    } else if (request.getHospitalName() != null && !request.getHospitalName().isBlank()) {
+                        record.setHospitalName(request.getHospitalName().trim());
+                    }
 
                     // Map questionnaire fields
                     mapQuestionnaireFields(request, record);
@@ -436,6 +464,9 @@ public class HealthRecordController {
         private String description;
 
         private String notes;
+
+        private Long hospitalId;
+        private String hospitalName;
 
         // --- Early Childhood Fields (Ages 0-5) ---
         private Boolean earlyHasReceivedVaccines;

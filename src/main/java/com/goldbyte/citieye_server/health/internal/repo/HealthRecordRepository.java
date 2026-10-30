@@ -10,4 +10,5 @@ import java.util.List;
 public interface HealthRecordRepository extends JpaRepository<HealthRecord, Long> {
     List<HealthRecord> findAllByCitizenCode(String citizenCode);
     List<HealthRecord> findAllByOfficerCode(String officerCode);
+    List<HealthRecord> findAllByHospitalId(Long hospitalId);
 }

@@ -101,7 +101,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/admin/officers", "/api/admin/officers/**")
                         .hasAnyRole("agency_admin", "super_admin")
                         .requestMatchers("/api/field-officers/health/**")
-                        .hasAnyRole("field_officer_health", "agency_admin", "super_admin")
+                        .hasAnyRole("field_officer_health", "field_officer", "agency_admin", "super_admin")
                         .requestMatchers("/api/field-officers/education/**")
                         .hasAnyRole("field_officer_education", "agency_admin", "super_admin")
                         // Analytics dashboard — agency_admin and super_admin only
