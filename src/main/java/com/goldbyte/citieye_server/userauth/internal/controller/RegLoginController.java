@@ -3,52 +3,60 @@ package com.goldbyte.citieye_server.userauth.internal.controller;
 import com.goldbyte.citieye_server.userauth.CitizenRegisteredEvent;
 import com.goldbyte.citieye_server.userauth.FetchUserAuthoritiesEvent;
 import com.goldbyte.citieye_server.userauth.internal.dto.*;
+import com.goldbyte.citieye_server.userauth.internal.exception.OfficerValidationException;
+import com.goldbyte.citieye_server.userauth.internal.model.AdminUser;
 import com.goldbyte.citieye_server.userauth.internal.model.CitizenAuthEntity;
+import com.goldbyte.citieye_server.userauth.internal.model.OfficerEmployment;
+import com.goldbyte.citieye_server.userauth.internal.model.RefreshToken;
 import com.goldbyte.citieye_server.userauth.internal.model.enums.GenderType;
 import com.goldbyte.citieye_server.userauth.internal.model.enums.NigerianState;
 import com.goldbyte.citieye_server.userauth.internal.model.enums.UserRole;
+import com.goldbyte.citieye_server.userauth.internal.repo.AdminUserRepository;
 import com.goldbyte.citieye_server.userauth.internal.repo.CitizenRegRepo;
+import com.goldbyte.citieye_server.userauth.internal.repo.OfficerEmploymentRepository;
+import com.goldbyte.citieye_server.userauth.internal.repo.RefreshTokenRepository;
 import com.goldbyte.citieye_server.userauth.internal.service.AdminLoginService;
 import com.goldbyte.citieye_server.userauth.internal.service.CitizenLoginService;
+import com.goldbyte.citieye_server.userauth.internal.service.CitizenLifecycleService;
 import com.goldbyte.citieye_server.userauth.internal.service.JwtTokenService;
+import com.goldbyte.citieye_server.userauth.internal.service.RefreshTokenService;
+import com.goldbyte.citieye_server.userauth.internal.service.StateLgaService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.Period;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import com.goldbyte.citieye_server.userauth.internal.service.RefreshTokenService;
-import com.goldbyte.citieye_server.userauth.internal.model.RefreshToken;
-import com.goldbyte.citieye_server.userauth.internal.repo.RefreshTokenRepository;
-import com.goldbyte.citieye_server.userauth.internal.service.StateLgaService;
-import com.goldbyte.citieye_server.userauth.internal.repo.AdminUserRepository;
-import com.goldbyte.citieye_server.userauth.internal.model.AdminUser;
-import org.springframework.http.CacheControl;
-import org.springframework.web.bind.annotation.GetMapping;
 import java.util.concurrent.TimeUnit;
-import java.util.List;
-import jakarta.servlet.http.Cookie;
-import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.ResponseCookie;
-import org.springframework.security.core.context.SecurityContextHolder;
 
 @RestController
 @RequestMapping("/api/auth")
+@Tag(name = "Authentication & Registration", description = "Endpoints for user authentication, token refresh, and registration")
 public class RegLoginController {
 
     @Autowired
@@ -84,6 +92,12 @@ public class RegLoginController {
     @Autowired
     private AdminUserRepository adminUserRepository;
 
+    @Autowired
+    private OfficerEmploymentRepository officerEmploymentRepository;
+
+    @Autowired
+    private CitizenLifecycleService citizenLifecycleService;
+
     @GetMapping("/states-lgas")
     public ResponseEntity<Map<String, List<String>>> getStatesAndLgas() {
         return ResponseEntity.ok()
@@ -94,17 +108,35 @@ public class RegLoginController {
     @PostMapping("/register/citizen")
     @Transactional
     public ResponseEntity<CitizenRegResponse> reg(@Valid @RequestBody CitizenRegRequest request) {
-        int age = Period.between(request.getDateOfBirth(), LocalDate.now()).getYears();
         String nin = request.getNin();
         if (nin != null && nin.isBlank()) {
             nin = null;
         }
 
-        if (nin != null) {
-            Optional<CitizenAuthEntity> existing = citizenRegRepo.findFirstByNin(nin.trim());
-            if (existing.isPresent()) {
+        String parentNin = request.getParentNin();
+        if (parentNin != null && parentNin.isBlank()) {
+            parentNin = null;
+        }
+
+        // Enforce centralized DRY age-partitioning and lifecycle rules
+        try {
+            citizenLifecycleService.validateRegistrationAgeRules(request.getDateOfBirth(), nin, parentNin);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(
+                CitizenRegResponse.builder().message(e.getMessage()).build()
+            );
+        }
+
+        // Email is optional (particularly for minors) — if provided, verify uniqueness
+        String email = request.getEmail();
+        if (email != null && email.isBlank()) {
+            email = null;
+        }
+        if (email != null) {
+            Optional<CitizenAuthEntity> existingEmail = citizenRegRepo.findFirstByEmail(email.trim().toLowerCase());
+            if (existingEmail.isPresent()) {
                 return ResponseEntity.badRequest().body(
-                    CitizenRegResponse.builder().message("NIN already registered").build()
+                    CitizenRegResponse.builder().message("Email already registered").build()
                 );
             }
         }
@@ -113,22 +145,17 @@ public class RegLoginController {
         citizenAuthEntity.setFirstName(request.getFirstName());
         citizenAuthEntity.setMiddleName(request.getMiddleName());
         citizenAuthEntity.setLastName(request.getLastName());
-        citizenAuthEntity.setEmail(request.getEmail());
+        citizenAuthEntity.setEmail(email != null ? email.trim().toLowerCase() : null);
         citizenAuthEntity.setPhoneNumber(request.getPhoneNumber());
         citizenAuthEntity.setDateOfBirth(request.getDateOfBirth());
         citizenAuthEntity.setAddress(request.getAddress());
         citizenAuthEntity.setLga(request.getLga());
         citizenAuthEntity.setResidenceLga(request.getResidenceLga());
-
-        String parentNin = request.getParentNin();
-        if (parentNin != null && parentNin.isBlank()) {
-            parentNin = null;
-        }
-        citizenAuthEntity.setParentNin(parentNin);
+        citizenAuthEntity.setParentNin(parentNin != null ? parentNin.trim() : null);
 
         String citizenHashPassword = passwordEncoder.encode(request.getPassword());
         citizenAuthEntity.setPassword(citizenHashPassword);
-        citizenAuthEntity.setNin(nin);
+        citizenAuthEntity.setNin(nin != null ? nin.trim() : null);
         citizenAuthEntity.setCreatedAt(OffsetDateTime.now());
 
         // Map stateOfResidence (String to Enum)
@@ -181,13 +208,23 @@ public class RegLoginController {
         if (authorityEvent.getAuthorities() != null) {
             tokenAuthorities.addAll(authorityEvent.getAuthorities());
         }
-        String token = jwtTokenService.generateToken(newlyCreatedCitizen.getCitizenCode(), tokenAuthorities);
+
+        // Generate enriched Citizen JWT token with demographic claims for client-side zero-latency UI routing
+        String token = jwtTokenService.generateCitizenToken(newlyCreatedCitizen, tokenAuthorities);
+
+        int age = citizenLifecycleService.calculateAge(newlyCreatedCitizen.getDateOfBirth());
+        boolean isMinor = citizenLifecycleService.isMinor(newlyCreatedCitizen.getDateOfBirth());
+        com.goldbyte.citieye_server.userauth.internal.model.enums.CitizenCohortType cohortType =
+                citizenLifecycleService.resolveCohortType(newlyCreatedCitizen.getDateOfBirth(), newlyCreatedCitizen.getGender());
 
         CitizenRegResponse responseBody = CitizenRegResponse.builder()
                 .id(newlyCreatedCitizen.getId())
                 .email(newlyCreatedCitizen.getEmail())
                 .phoneNumber(newlyCreatedCitizen.getPhoneNumber())
                 .nin(newlyCreatedCitizen.getNin())
+                .parentNin(newlyCreatedCitizen.getParentNin())
+                .isMinor(isMinor)
+                .cohortType(cohortType.name())
                 .firstName(newlyCreatedCitizen.getFirstName())
                 .middleName(newlyCreatedCitizen.getMiddleName())
                 .lastName(newlyCreatedCitizen.getLastName())
@@ -357,6 +394,11 @@ public class RegLoginController {
 
     @PostMapping("/register/officer")
     @Transactional
+    @Operation(summary = "Register Field Officer", description = "Registers a new field officer account, including optional specialty-aware current employment details.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "Field officer registered successfully"),
+            @ApiResponse(responseCode = "400", description = "Validation error in officer or employment data")
+    })
     public ResponseEntity<OfficerRegResponse> registerOfficer(@Valid @RequestBody OfficerRegRequest request) {
         // Enforce state conversion
         NigerianState residenceState;
@@ -387,6 +429,9 @@ public class RegLoginController {
             mappedRole = UserRole.field_officer; // Fallback default specialty
         }
 
+        // Validate specialty-aware employment details if employment object is provided
+        validateOfficerEmployment(request.getEmployment(), specialtyStr);
+
         // Create AdminUser
         AdminUser admin = new AdminUser();
         admin.setFirstName(request.getFirstName().trim());
@@ -415,6 +460,27 @@ public class RegLoginController {
 
         // Refresh entity to get the trigger-generated citizenCode
         entityManager.refresh(newlyCreatedOfficer);
+
+        // Persist employment record if provided
+        OfficerEmploymentDto employmentResponseDto = null;
+        if (request.getEmployment() != null) {
+            OfficerEmployment employmentEntity = OfficerEmployment.builder()
+                    .officer(newlyCreatedOfficer)
+                    .officerCode(newlyCreatedOfficer.getCitizenCode())
+                    .currentlyEmployed(request.getEmployment().getCurrentlyEmployed())
+                    .role(Boolean.TRUE.equals(request.getEmployment().getCurrentlyEmployed())
+                            ? request.getEmployment().getRole().trim() : null)
+                    .workplaceName(Boolean.TRUE.equals(request.getEmployment().getCurrentlyEmployed())
+                            ? request.getEmployment().getWorkplaceName().trim() : null)
+                    .workplaceAddress(Boolean.TRUE.equals(request.getEmployment().getCurrentlyEmployed())
+                            ? request.getEmployment().getWorkplaceAddress().trim() : null)
+                    .createdAt(OffsetDateTime.now())
+                    .updatedAt(OffsetDateTime.now())
+                    .build();
+
+            officerEmploymentRepository.save(employmentEntity);
+            employmentResponseDto = OfficerEmploymentDto.fromEntity(employmentEntity);
+        }
 
         // Fetch authorities from RBAC module for immediate login session token
         FetchUserAuthoritiesEvent authorityEvent = new FetchUserAuthoritiesEvent(
@@ -447,11 +513,115 @@ public class RegLoginController {
                 .citizenCode(newlyCreatedOfficer.getCitizenCode())
                 .userRole(newlyCreatedOfficer.getRole().name())
                 .specialty(newlyCreatedOfficer.getSpecialty())
+                .employment(employmentResponseDto)
                 .token(token)
                 .message("Field Officer registered successfully")
                 .build();
 
         return ResponseEntity.status(HttpStatus.CREATED).body(responseBody);
     }
-}
 
+    /**
+     * Specialty-aware validation for current employment declarations.
+     * When currentlyEmployed = true: role, workplace name, and address are required, trimmed, with length limits.
+     * When currentlyEmployed = false: details must be absent/ignored and not persisted.
+     */
+    private void validateOfficerEmployment(OfficerEmploymentDto employment, String specialtyStr) {
+        if (employment == null) {
+            return; // Backward compatible: omission of employment object is supported
+        }
+
+        if (employment.getCurrentlyEmployed() == null) {
+            Map<String, String> errors = new LinkedHashMap<>();
+            String msg = "Employment status declaration is required when employment object is provided.";
+            errors.put("employment.currentlyEmployed", msg);
+            errors.put("currentlyEmployed", msg);
+            throw new OfficerValidationException("Employment validation failed", errors);
+        }
+
+        if (Boolean.TRUE.equals(employment.getCurrentlyEmployed())) {
+            Map<String, String> errors = new LinkedHashMap<>();
+            String specialtyNorm = specialtyStr != null ? specialtyStr.trim().toUpperCase() : "";
+            boolean isHealth = "MEDICAL".equals(specialtyNorm) || "HEALTH".equals(specialtyNorm);
+            boolean isEducation = "EDUCATION".equals(specialtyNorm);
+
+            String role = employment.getRole() != null ? employment.getRole().trim() : "";
+            if (role.isEmpty()) {
+                String roleMsg = isHealth
+                        ? "Current role/title as a medical practitioner is required when currently employed."
+                        : isEducation
+                        ? "Current role/title in the education space is required when currently employed."
+                        : "Current role or title is required when currently employed.";
+                errors.put("employment.role", roleMsg);
+                errors.put("role", roleMsg);
+            } else if (role.length() > 150) {
+                String lenMsg = "Current role or title cannot exceed 150 characters.";
+                errors.put("employment.role", lenMsg);
+                errors.put("role", lenMsg);
+            }
+
+            String workplaceName = employment.getWorkplaceName() != null ? employment.getWorkplaceName().trim() : "";
+            if (workplaceName.isEmpty()) {
+                String workplaceMsg = isHealth
+                        ? "Place of work (facility or organisation name) is required when currently employed."
+                        : isEducation
+                        ? "Place of work (institution or organisation name) is required when currently employed."
+                        : "Place of work name is required when currently employed.";
+                errors.put("employment.workplaceName", workplaceMsg);
+                errors.put("workplaceName", workplaceMsg);
+            } else if (workplaceName.length() > 255) {
+                String lenMsg = "Workplace name cannot exceed 255 characters.";
+                errors.put("employment.workplaceName", lenMsg);
+                errors.put("workplaceName", lenMsg);
+            }
+
+            String workplaceAddress = employment.getWorkplaceAddress() != null ? employment.getWorkplaceAddress().trim() : "";
+            if (workplaceAddress.isEmpty()) {
+                String addrMsg = "Place of work address is required when currently employed.";
+                errors.put("employment.workplaceAddress", addrMsg);
+                errors.put("workplaceAddress", addrMsg);
+            } else if (workplaceAddress.length() > 500) {
+                String lenMsg = "Workplace address cannot exceed 500 characters.";
+                errors.put("employment.workplaceAddress", lenMsg);
+                errors.put("workplaceAddress", lenMsg);
+            }
+
+            if (!errors.isEmpty()) {
+                throw new OfficerValidationException("Employment validation failed", errors);
+            }
+        } else {
+            // When employed = false, details must be absent/ignored and not persisted.
+            employment.setRole(null);
+            employment.setWorkplaceName(null);
+            employment.setWorkplaceAddress(null);
+        }
+    }
+
+    @ExceptionHandler(OfficerValidationException.class)
+    public ResponseEntity<Map<String, Object>> handleOfficerValidationException(OfficerValidationException ex) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("message", ex.getMessage());
+        body.put("errors", ex.getErrors());
+        return ResponseEntity.badRequest().body(body);
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<Map<String, Object>> handleMethodArgumentNotValid(MethodArgumentNotValidException ex) {
+        Map<String, String> errors = new LinkedHashMap<>();
+        for (FieldError error : ex.getBindingResult().getFieldErrors()) {
+            errors.put(error.getField(), error.getDefaultMessage());
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("message", "Validation failed");
+        body.put("errors", errors);
+        return ResponseEntity.badRequest().body(body);
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<Map<String, Object>> handleIllegalArgument(IllegalArgumentException e) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("message", e.getMessage());
+        body.put("error", e.getMessage());
+        return ResponseEntity.badRequest().body(body);
+    }
+}

@@ -10,6 +10,8 @@ import com.goldbyte.citieye_server.userauth.internal.model.enums.GenderType;
 import com.goldbyte.citieye_server.userauth.internal.model.enums.NigerianState;
 import com.goldbyte.citieye_server.userauth.internal.model.enums.UserRole;
 import com.goldbyte.citieye_server.userauth.internal.repo.CitizenRegRepo;
+import com.goldbyte.citieye_server.userauth.internal.model.enums.CitizenCohortType;
+import com.goldbyte.citieye_server.userauth.internal.service.CitizenLifecycleService;
 import com.goldbyte.citieye_server.userauth.internal.service.CitizenLoginService;
 import com.goldbyte.citieye_server.userauth.internal.service.JwtTokenService;
 import com.goldbyte.citieye_server.userauth.internal.service.RefreshTokenService;
@@ -66,6 +68,9 @@ class RegLoginControllerTest {
 
     @Mock
     private RefreshTokenRepository refreshTokenRepository;
+
+    @Mock
+    private CitizenLifecycleService citizenLifecycleService;
 
     @InjectMocks
     private RegLoginController regLoginController;
@@ -183,7 +188,10 @@ class RegLoginControllerTest {
 
         Mockito.when(passwordEncoder.encode("password123")).thenReturn("hashed_password");
         Mockito.when(citizenRegRepo.saveAndFlush(any(CitizenAuthEntity.class))).thenReturn(savedModel);
-        Mockito.when(jwtTokenService.generateToken(any(), any())).thenReturn("mocked_jwt_token");
+        Mockito.when(jwtTokenService.generateCitizenToken(any(CitizenAuthEntity.class), any())).thenReturn("mocked_jwt_token");
+        Mockito.when(citizenLifecycleService.calculateAge(any())).thenReturn(31);
+        Mockito.when(citizenLifecycleService.isMinor(any())).thenReturn(false);
+        Mockito.when(citizenLifecycleService.resolveCohortType(any(), any())).thenReturn(CitizenCohortType.ADULT_MALE);
         RefreshToken dummyToken = RefreshToken.builder().token("dummy_refresh_token").build();
         Mockito.when(refreshTokenService.createRefreshToken(any())).thenReturn(dummyToken);
 

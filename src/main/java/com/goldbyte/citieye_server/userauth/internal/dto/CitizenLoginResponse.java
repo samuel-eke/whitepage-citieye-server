@@ -27,6 +27,7 @@ public class CitizenLoginResponse {
     private String email;
     private String phoneNumber;
     private String nin;
+    private String parentNin;
     private String citizenCode;
     private String firstName;
     private String middleName;
@@ -38,6 +39,13 @@ public class CitizenLoginResponse {
     private String role;
     private LocalDate dateOfBirth;
     private OffsetDateTime createdAt;
+
+    // === Lifecycle & Cohort Flags ===
+    private Boolean isMinor;
+    private Boolean isInGracePeriod;
+    private Boolean hasNin;
+    private String cohortType;
+    private Integer dependentsCount;
 
     // === Profile Data ===
     private Integer age;
@@ -79,4 +87,3 @@ public class CitizenLoginResponse {
      */
     private List<ProgressiveQuestion> pendingQuestions;
 }
-

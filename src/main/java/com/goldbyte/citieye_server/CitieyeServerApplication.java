@@ -6,6 +6,8 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.annotation.EnableScheduling;
+import com.ngrok.Session;
+import java.net.URL;
 
 @EnableAsync
 @EnableScheduling
@@ -19,5 +21,14 @@ public class CitieyeServerApplication {
     @Bean
     public ObjectMapper objectMapper() {
         return new ObjectMapper();
+    }
+
+    void connectNgrok() throws Exception {
+        try (var session = Session.withAuthtokenFromEnv().connect()) {
+            var forwarder = session.httpEndpoint()
+                    .domain("strongbox-enunciate-enticing.ngrok-free.dev")
+                    .forward(new URL("http://localhost:8080"));
+            System.out.println("Available at: " + forwarder.getUrl());
+        }
     }
 }

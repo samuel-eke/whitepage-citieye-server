@@ -62,4 +62,16 @@ public class CitizenRegRequest {
 
     @NotNull(message = "Date of birth is required")
     private LocalDate dateOfBirth;
+
+    public void setEmail(String email) {
+        this.email = (email != null && email.isBlank()) ? null : email;
+    }
+
+    public void setNin(String nin) {
+        this.nin = (nin != null && nin.isBlank()) ? null : nin;
+    }
+
+    public void setParentNin(String parentNin) {
+        this.parentNin = (parentNin != null && parentNin.isBlank()) ? null : parentNin;
+    }
 }

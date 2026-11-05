@@ -1,20 +1,24 @@
 package com.goldbyte.citieye_server.userauth.internal.service;
 
+import com.goldbyte.citieye_server.userauth.FetchUserAuthoritiesEvent;
+import com.goldbyte.citieye_server.userauth.ProgressiveQuestionsQueryEvent;
 import com.goldbyte.citieye_server.userauth.internal.dto.CitizenLoginRequest;
 import com.goldbyte.citieye_server.userauth.internal.dto.CitizenLoginResponse;
+import com.goldbyte.citieye_server.userauth.internal.model.enums.CitizenCohortType;
+import com.goldbyte.citieye_server.userauth.internal.model.enums.GenderType;
+import com.goldbyte.citieye_server.userauth.internal.repo.CitizenRegRepo;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Tuple;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-
-import org.springframework.context.ApplicationEventPublisher;
-import com.goldbyte.citieye_server.userauth.FetchUserAuthoritiesEvent;
-import com.goldbyte.citieye_server.userauth.ProgressiveQuestionsQueryEvent;
+import java.time.LocalDate;
+import java.util.List;
 
 /**
  * Service handling citizen login logic.
@@ -37,6 +41,12 @@ public class CitizenLoginService {
     @Autowired
     private JwtTokenService jwtTokenService;
 
+    @Autowired
+    private CitizenLifecycleService citizenLifecycleService;
+
+    @Autowired
+    private CitizenRegRepo citizenRegRepo;
+
     @Transactional(readOnly = true)
     public CitizenLoginResponse login(CitizenLoginRequest request) {
         String identifier = request.getIdentifier();
@@ -51,6 +61,7 @@ public class CitizenLoginService {
                 u.email AS email, 
                 u.phone_number AS phone_number, 
                 u.nin AS nin, 
+                u.parent_nin AS parent_nin,
                 u.citizen_code AS citizen_code, 
                 u.first_name AS first_name, 
                 u.middle_name AS middle_name, 
@@ -95,7 +106,7 @@ public class CitizenLoginService {
                OR u.citizen_code = :identifier
             """;
 
-        java.util.List<Tuple> results = entityManager.createNativeQuery(sql, Tuple.class)
+        List<Tuple> results = entityManager.createNativeQuery(sql, Tuple.class)
                 .setParameter("identifier", identifier)
                 .getResultList();
 
@@ -109,7 +120,6 @@ public class CitizenLoginService {
         if (!passwordEncoder.matches(request.getPassword(), hashedPassword)) {
             throw new BadCredentialsException("Invalid identifier or password");
         }
-
 
         CitizenLoginResponse response = mapTupleToResponse(tuple);
         
@@ -127,15 +137,28 @@ public class CitizenLoginService {
             response.setPendingQuestions(questionsEvent.getQuestions());
         }
 
-        // Generate JWT Token
-        java.util.List<String> tokenAuthorities = new java.util.ArrayList<>();
+        // Generate enriched Citizen JWT Token
+        List<String> tokenAuthorities = new java.util.ArrayList<>();
         if (response.getRole() != null) {
             tokenAuthorities.add(response.getRole());
         }
         if (event.getAuthorities() != null) {
             tokenAuthorities.addAll(event.getAuthorities());
         }
-        String token = jwtTokenService.generateToken(response.getCitizenCode(), tokenAuthorities);
+
+        GenderType genderEnum = null;
+        if (response.getGender() != null) {
+            try {
+                genderEnum = GenderType.valueOf(response.getGender().trim().toLowerCase());
+            } catch (Exception ignored) {}
+        }
+
+        String token = jwtTokenService.generateCitizenToken(
+                response.getCitizenCode(),
+                response.getDateOfBirth(),
+                genderEnum,
+                response.getNin(),
+                tokenAuthorities);
         response.setData(token);
 
         return response;
@@ -146,6 +169,7 @@ public class CitizenLoginService {
         String email = tuple.get("email", String.class);
         String phoneNumber = tuple.get("phone_number", String.class);
         String nin = tuple.get("nin", String.class);
+        String parentNin = tuple.get("parent_nin", String.class);
         String citizenCode = tuple.get("citizen_code", String.class);
         String firstName = tuple.get("first_name", String.class);
         String middleName = tuple.get("middle_name", String.class);
@@ -159,11 +183,11 @@ public class CitizenLoginService {
 
         // Safe Date Mapping
         Object dobObj = tuple.get("date_of_birth");
-        java.time.LocalDate dateOfBirth = null;
+        LocalDate dateOfBirth = null;
         if (dobObj instanceof java.sql.Date) {
             dateOfBirth = ((java.sql.Date) dobObj).toLocalDate();
-        } else if (dobObj instanceof java.time.LocalDate) {
-            dateOfBirth = (java.time.LocalDate) dobObj;
+        } else if (dobObj instanceof LocalDate) {
+            dateOfBirth = (LocalDate) dobObj;
         }
 
         // Safe Created At Mapping
@@ -202,11 +226,31 @@ public class CitizenLoginService {
         String cohortDescription = tuple.get("cohort_description", String.class);
         Integer ageAtRegistration = tuple.get("age_at_registration") != null ? ((Number) tuple.get("age_at_registration")).intValue() : null;
 
+        // Lifecycle & Cohort calculations
+        int calculatedAge = citizenLifecycleService.calculateAge(dateOfBirth);
+        boolean isMinor = calculatedAge < 16;
+        boolean isInGracePeriod = calculatedAge >= 16 && calculatedAge < 18;
+        boolean hasNin = (nin != null && !nin.isBlank());
+
+        GenderType genderEnum = null;
+        if (gender != null) {
+            try {
+                genderEnum = GenderType.valueOf(gender.trim().toLowerCase());
+            } catch (Exception ignored) {}
+        }
+        CitizenCohortType cohortType = citizenLifecycleService.resolveCohortType(dateOfBirth, genderEnum);
+
+        int dependentsCount = 0;
+        if (hasNin) {
+            dependentsCount = (int) citizenRegRepo.countByParentNin(nin.trim());
+        }
+
         return CitizenLoginResponse.builder()
                 .id(id)
                 .email(email)
                 .phoneNumber(phoneNumber)
                 .nin(nin)
+                .parentNin(parentNin)
                 .citizenCode(citizenCode)
                 .firstName(firstName)
                 .middleName(middleName)
@@ -218,7 +262,12 @@ public class CitizenLoginService {
                 .role(role)
                 .dateOfBirth(dateOfBirth)
                 .createdAt(createdAt)
-                .age(age)
+                .isMinor(isMinor)
+                .isInGracePeriod(isInGracePeriod)
+                .hasNin(hasNin)
+                .cohortType(cohortType.name())
+                .dependentsCount(dependentsCount)
+                .age(age != null ? age : calculatedAge)
                 .lga(lga)
                 .residenceLga(residenceLga)
                 .hometown(hometown)

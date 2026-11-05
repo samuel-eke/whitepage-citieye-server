@@ -71,11 +71,14 @@ public class SecurityConfig {
                                 "/api/auth/logout",
                                 "/api/admin/content/**",
                                 "/api/admin/officers/**",
+                                "/api/admin/citizens/**",
                                 "/api/education/**",
                                 "/api/field-officers/health/**",
                                 "/api/field-officers/education/**",
                                 "/api/field-officers/opportunities/**",
                                 "/api/citizen/**",
+                                "/api/child/**",
+                                "/api/adult/**",
                                 "/api/profile/**",
                                 "/api/analytics/**")
                         .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
@@ -99,6 +102,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/admin/content", "/api/admin/content/**")
                         .hasAnyRole("agency_admin", "super_admin")
                         .requestMatchers("/api/admin/officers", "/api/admin/officers/**")
+                        .hasAnyRole("agency_admin", "super_admin")
+                        .requestMatchers("/api/admin/citizens", "/api/admin/citizens/**")
                         .hasAnyRole("agency_admin", "super_admin")
                         .requestMatchers("/api/field-officers/health/**")
                         .hasAnyRole("field_officer_health", "field_officer", "agency_admin", "super_admin")

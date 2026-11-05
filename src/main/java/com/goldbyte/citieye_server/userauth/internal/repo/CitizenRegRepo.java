@@ -11,4 +11,7 @@ public interface CitizenRegRepo extends JpaRepository<CitizenAuthEntity, Long> {
     Optional<CitizenAuthEntity> findFirstByEmail(String email);
     Optional<CitizenAuthEntity> findFirstByPhoneNumber(String phoneNumber);
     Optional<CitizenAuthEntity> findFirstByCitizenCode(String citizenCode);
+    List<CitizenAuthEntity> findAllByParentNin(String parentNin);
+    long countByParentNin(String parentNin);
+    Optional<CitizenAuthEntity> findFirstByNinAndCitizenCodeNot(String nin, String citizenCode);
 }

@@ -1,10 +1,13 @@
 package com.goldbyte.citieye_server.userauth.internal.service;
 
+import com.goldbyte.citieye_server.userauth.internal.dto.OfficerEmploymentDto;
 import com.goldbyte.citieye_server.userauth.internal.dto.OfficerSummaryDto;
 import com.goldbyte.citieye_server.userauth.internal.model.AdminUser;
+import com.goldbyte.citieye_server.userauth.internal.model.OfficerEmployment;
 import com.goldbyte.citieye_server.userauth.internal.model.enums.NigerianState;
 import com.goldbyte.citieye_server.userauth.internal.model.enums.UserRole;
 import com.goldbyte.citieye_server.userauth.internal.repo.AdminUserRepository;
+import com.goldbyte.citieye_server.userauth.internal.repo.OfficerEmploymentRepository;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
@@ -14,7 +17,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -32,9 +37,12 @@ public class AdminOfficerService {
     );
 
     private final AdminUserRepository adminUserRepository;
+    private final OfficerEmploymentRepository officerEmploymentRepository;
 
-    public AdminOfficerService(AdminUserRepository adminUserRepository) {
+    public AdminOfficerService(AdminUserRepository adminUserRepository,
+                               OfficerEmploymentRepository officerEmploymentRepository) {
         this.adminUserRepository = adminUserRepository;
+        this.officerEmploymentRepository = officerEmploymentRepository;
     }
 
     /**
@@ -123,9 +131,13 @@ public class AdminOfficerService {
             return cb.and(predicates.toArray(new Predicate[0]));
         };
 
-        return adminUserRepository.findAll(spec)
+        List<AdminUser> officers = adminUserRepository.findAll(spec);
+        Map<String, OfficerEmployment> employmentMap = officerEmploymentRepository.findAll()
                 .stream()
-                .map(OfficerSummaryDto::fromEntity)
+                .collect(Collectors.toMap(OfficerEmployment::getOfficerCode, Function.identity(), (a, b) -> a));
+
+        return officers.stream()
+                .map(user -> OfficerSummaryDto.fromEntity(user, employmentMap.get(user.getCitizenCode())))
                 .collect(Collectors.toList());
     }
 
@@ -141,6 +153,9 @@ public class AdminOfficerService {
         AdminUser officer = adminUserRepository.findByCitizenCodeAndRoleIn(citizenCode.trim(), FIELD_OFFICER_ROLES)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Field officer not found with citizen code: " + citizenCode));
 
-        return OfficerSummaryDto.fromEntity(officer);
+        OfficerEmployment employment = officerEmploymentRepository.findByOfficerCode(officer.getCitizenCode())
+                .orElse(null);
+
+        return OfficerSummaryDto.fromEntity(officer, employment);
     }
 }

@@ -1,6 +1,9 @@
 package com.goldbyte.citieye_server.userauth.internal.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.goldbyte.citieye_server.userauth.internal.model.AdminUser;
+import com.goldbyte.citieye_server.userauth.internal.model.OfficerEmployment;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -12,11 +15,14 @@ import java.time.OffsetDateTime;
 /**
  * Data transfer object conveying registered field officer information to administrators.
  * Sensitive fields (password hashes, raw NIN, refresh tokens) are deliberately excluded.
+ * Includes employment details if provided by the officer (null if not provided).
  */
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@JsonInclude(JsonInclude.Include.NON_NULL)
+@Schema(description = "Summary representation of a registered field officer for administrative dashboards")
 public class OfficerSummaryDto {
     private Long id;
     private String citizenCode;
@@ -38,7 +44,14 @@ public class OfficerSummaryDto {
     private OffsetDateTime createdAt;
     private OffsetDateTime updatedAt;
 
+    @Schema(description = "Officer current employment details (null if not provided / legacy officer)")
+    private OfficerEmploymentDto employment;
+
     public static OfficerSummaryDto fromEntity(AdminUser user) {
+        return fromEntity(user, null);
+    }
+
+    public static OfficerSummaryDto fromEntity(AdminUser user, OfficerEmployment employmentEntity) {
         if (user == null) {
             return null;
         }
@@ -69,6 +82,7 @@ public class OfficerSummaryDto {
                 .dateOfBirth(user.getDateOfBirth())
                 .createdAt(user.getCreatedAt())
                 .updatedAt(user.getUpdatedAt())
+                .employment(OfficerEmploymentDto.fromEntity(employmentEntity))
                 .build();
     }
 }

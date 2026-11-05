@@ -199,7 +199,48 @@ public class FieldOfficerCitizenController {
                     .body(Map.of("message", "Forbidden. You can only view citizens in your state of residence: " + officerInfo.stateOfResidence()));
         }
 
-        return ResponseEntity.ok(mapCitizenRow(r, officerInfo));
+        Map<String, Object> map = mapCitizenRow(r, officerInfo);
+        enrichNormalizedDetails(map, citizenCode.trim());
+        return ResponseEntity.ok(map);
+    }
+
+    private void enrichNormalizedDetails(Map<String, Object> map, String citizenCode) {
+        try {
+            @SuppressWarnings("unchecked")
+            List<Object[]> econ = em.createNativeQuery(
+                    "SELECT interested_in_adult_care_home, is_retired, pension_provider_name, has_business, " +
+                    "is_cac_registered, cac_registration_number, is_employed, employer_name, has_hmo, hmo_provider_name " +
+                    "FROM citizen_profile.adult_economic_profiles WHERE citizen_code = :code"
+            ).setParameter("code", citizenCode).getResultList();
+            if (!econ.isEmpty()) {
+                Object[] er = econ.get(0);
+                map.put("interestedInAdultCareHome", er[0] != null ? er[0] : false);
+                map.put("isRetired", er[1] != null ? er[1] : false);
+                map.put("pensionProviderName", safeStr(er[2]));
+                map.put("hasBusiness", er[3] != null ? er[3] : false);
+                map.put("isCacRegistered", er[4] != null ? er[4] : false);
+                map.put("cacRegistrationNumber", safeStr(er[5]));
+                map.put("isEmployed", er[6] != null ? er[6] : false);
+                map.put("employerName", safeStr(er[7]));
+                map.put("hasHmo", er[8] != null ? er[8] : false);
+                map.put("hmoProviderName", safeStr(er[9]));
+            }
+        } catch (Exception ignored) {}
+
+        try {
+            @SuppressWarnings("unchecked")
+            List<Object[]> fam = em.createNativeQuery(
+                    "SELECT marital_status, number_of_wives, has_children, number_of_children " +
+                    "FROM citizen_profile.adult_family_profiles WHERE citizen_code = :code"
+            ).setParameter("code", citizenCode).getResultList();
+            if (!fam.isEmpty()) {
+                Object[] fr = fam.get(0);
+                map.put("maritalStatus", safeStr(fr[0]));
+                map.put("numberOfWives", fr[1]);
+                map.put("hasChildren", fr[2] != null ? fr[2] : false);
+                map.put("numberOfChildren", fr[3]);
+            }
+        } catch (Exception ignored) {}
     }
 
     private Map<String, Object> mapCitizenRow(Object[] r, OfficerDomainInfo officerInfo) {
