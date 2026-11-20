@@ -32,3 +32,5 @@ public class CitieyeServerApplication {
         }
     }
 }
+
+// TODO: change the citizen code to another prefix. get flyway plugin, so as to allow change to earlier script

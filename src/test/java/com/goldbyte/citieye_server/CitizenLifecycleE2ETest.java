@@ -211,7 +211,6 @@ class CitizenLifecycleE2ETest {
         SaveAdultEconomicProfileRequest econReq = SaveAdultEconomicProfileRequest.builder()
                 .hasBusiness(false)
                 .isEmployed(false)
-                .isUnemployed(false)
                 .isRetired(false)
                 .hasHmo(false)
                 .build();
@@ -253,7 +252,6 @@ class CitizenLifecycleE2ETest {
                 .interestedInAdultCareHome(true) // Crucial Social Welfare Placement Request
                 .hasBusiness(false)
                 .isEmployed(false)
-                .isUnemployed(false)
                 .hasHmo(true)
                 .hmoProviderName("Reliance HMO")
                 .hmoPolicyNumber("POL-554433")

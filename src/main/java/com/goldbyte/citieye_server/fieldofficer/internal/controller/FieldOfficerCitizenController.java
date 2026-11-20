@@ -247,9 +247,7 @@ public class FieldOfficerCitizenController {
         Map<String, Object> map = new HashMap<>();
 
         // 1. Basic Identity (All officers get this)
-        String fullName = buildFullName(safeStr(r[1]), safeStr(r[2]), safeStr(r[3]));
         map.put("citizenCode",             safeStr(r[0]));
-        map.put("fullName",                fullName);
         map.put("firstName",               safeStr(r[1]));
         map.put("middleName",              safeStr(r[2]));
         map.put("lastName",                safeStr(r[3]));
@@ -375,14 +373,6 @@ public class FieldOfficerCitizenController {
 
     private String safeStr(Object val) {
         return val != null ? (String) val : "";
-    }
-
-    private String buildFullName(String first, String middle, String last) {
-        StringBuilder sb = new StringBuilder();
-        if (first  != null) sb.append(first).append(" ");
-        if (middle != null && !middle.isBlank()) sb.append(middle).append(" ");
-        if (last   != null) sb.append(last);
-        return sb.toString().trim();
     }
 
     private record OfficerDomainInfo(String specialty, String role, String stateOfResidence) {}

@@ -819,7 +819,7 @@ public class ProgressiveQuestionRegistry {
                 .dataType("SELECT")
                 .label("What is your current educational level?")
                 .category("Education")
-                .options(List.of("PRE_PRIMARY", "PRIMARY", "SECONDARY", "TERTIARY", "NONE"))
+                .options(List.of("NURSERY", "PRIMARY", "SECONDARY", "TERTIARY", "NONE"))
                 .piiSensitive(false)
                 .build());
 

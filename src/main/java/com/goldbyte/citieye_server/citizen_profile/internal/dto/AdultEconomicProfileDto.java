@@ -36,7 +36,6 @@ public class AdultEconomicProfileDto {
     private String natureOfEmployment;
 
     // Track D: Unemployment
-    private Boolean isUnemployed;
     private String unemployedDesiredNextStep;
     private String otherInterventionDetails;
 

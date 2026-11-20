@@ -93,11 +93,14 @@ public class CitizenLoginService {
                 p.place_of_employment_business AS place_of_employment_business, 
                 p.name_of_employer_business AS name_of_employer_business, 
                 p.nature_of_business_job AS nature_of_business_job, 
+                COALESCE(cap.school_name, p.school_name) AS school_name,
+                COALESCE(cap.current_class, p.current_class_grade) AS current_class,
                 c.name AS cohort_name, 
                 c.description AS cohort_description, 
                 cp.age_at_registration AS age_at_registration
             FROM auth.users_auth u
             LEFT JOIN citizen_profile.profiles p ON u.citizen_code = p.citizen_code
+            LEFT JOIN education.child_academic_profiles cap ON u.citizen_code = cap.citizen_code
             LEFT JOIN cohort_placement.placements cp ON u.citizen_code = cp.citizen_code
             LEFT JOIN cohort_placement.cohorts c ON cp.cohort_id = c.id
             WHERE LOWER(u.email) = LOWER(:identifier) 
@@ -221,6 +224,16 @@ public class CitizenLoginService {
         String nameOfEmployerBusiness = tuple.get("name_of_employer_business", String.class);
         String natureOfBusinessJob = tuple.get("nature_of_business_job", String.class);
 
+        String schoolName = null;
+        try {
+            schoolName = tuple.get("school_name", String.class);
+        } catch (Exception ignored) {}
+
+        String currentClass = null;
+        try {
+            currentClass = tuple.get("current_class", String.class);
+        } catch (Exception ignored) {}
+
         // Cohort Placement
         String cohortName = tuple.get("cohort_name", String.class);
         String cohortDescription = tuple.get("cohort_description", String.class);
@@ -286,10 +299,103 @@ public class CitizenLoginService {
                 .placeOfEmploymentBusiness(placeOfEmploymentBusiness)
                 .nameOfEmployerBusiness(nameOfEmployerBusiness)
                 .natureOfBusinessJob(natureOfBusinessJob)
+                .schoolName(schoolName)
+                .currentClass(currentClass)
                 .cohortName(cohortName)
                 .cohortDescription(cohortDescription)
                 .ageAtRegistration(ageAtRegistration)
                 .message("Login successful")
                 .build();
+    }
+
+    /**
+     * Retrieves the complete citizen profile by citizen code, querying auth, profile,
+     * child education, and cohort placement schemas.
+     */
+    @Transactional(readOnly = true)
+    public CitizenLoginResponse getProfileByCitizenCode(String citizenCode) {
+        if (citizenCode == null || citizenCode.isBlank()) {
+            throw new IllegalArgumentException("Citizen code is required");
+        }
+        citizenCode = citizenCode.trim();
+
+        String sql = """
+            SELECT 
+                u.id AS id, 
+                u.email AS email, 
+                u.phone_number AS phone_number, 
+                u.nin AS nin, 
+                u.parent_nin AS parent_nin,
+                u.citizen_code AS citizen_code, 
+                u.first_name AS first_name, 
+                u.middle_name AS middle_name, 
+                u.last_name AS last_name, 
+                u.gender AS gender, 
+                u.address AS address, 
+                u.state_of_residence AS state_of_residence, 
+                u.state_of_origin AS state_of_origin, 
+                u.residence_lga AS residence_lga,
+                u.role AS role, 
+                u.date_of_birth AS date_of_birth, 
+                u.created_at AS created_at, 
+                u.password AS password,
+                p.age AS age, 
+                p.lga AS lga, 
+                p.hometown AS hometown, 
+                p.current_educational_level AS current_educational_level, 
+                p.highest_educational_qualification AS highest_educational_qualification, 
+                p.course_of_study AS course_of_study, 
+                p.university_attended AS university_attended, 
+                p.degree_attained AS degree_attained, 
+                p.year_of_graduation AS year_of_graduation, 
+                p.is_expectant_parent AS is_expectant_parent, 
+                p.household_size AS household_size, 
+                p.is_pregnant AS is_pregnant, 
+                p.blood_group AS blood_group, 
+                p.blood_genotype AS blood_genotype, 
+                p.current_employment_status AS current_employment_status, 
+                p.place_of_employment_business AS place_of_employment_business, 
+                p.name_of_employer_business AS name_of_employer_business, 
+                p.nature_of_business_job AS nature_of_business_job, 
+                COALESCE(cap.school_name, p.school_name) AS school_name,
+                COALESCE(cap.current_class, p.current_class_grade) AS current_class,
+                c.name AS cohort_name, 
+                c.description AS cohort_description, 
+                cp.age_at_registration AS age_at_registration
+            FROM auth.users_auth u
+            LEFT JOIN citizen_profile.profiles p ON u.citizen_code = p.citizen_code
+            LEFT JOIN education.child_academic_profiles cap ON u.citizen_code = cap.citizen_code
+            LEFT JOIN cohort_placement.placements cp ON u.citizen_code = cp.citizen_code
+            LEFT JOIN cohort_placement.cohorts c ON cp.cohort_id = c.id
+            WHERE u.citizen_code = :citizenCode
+            """;
+
+        List<Tuple> results = entityManager.createNativeQuery(sql, Tuple.class)
+                .setParameter("citizenCode", citizenCode)
+                .getResultList();
+
+        if (results.isEmpty()) {
+            return null;
+        }
+
+        Tuple tuple = results.get(0);
+        CitizenLoginResponse response = mapTupleToResponse(tuple);
+        response.setMessage("Profile retrieved successfully");
+        response.setData(null);
+
+        // Populate user authorities / permissions
+        FetchUserAuthoritiesEvent event = new FetchUserAuthoritiesEvent(response.getRole(), response.getCitizenCode());
+        eventPublisher.publishEvent(event);
+        response.setPermissions(event.getAuthorities());
+
+        // Populate pending progressive questions
+        if (response.getAge() != null) {
+            ProgressiveQuestionsQueryEvent questionsEvent =
+                    new ProgressiveQuestionsQueryEvent(response.getCitizenCode(), response.getAge());
+            eventPublisher.publishEvent(questionsEvent);
+            response.setPendingQuestions(questionsEvent.getQuestions());
+        }
+
+        return response;
     }
 }

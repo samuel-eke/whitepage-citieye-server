@@ -87,7 +87,6 @@ public class AdultEconomicService {
         profile.setNatureOfEmployment(req.getNatureOfEmployment() != null ? req.getNatureOfEmployment().trim().toUpperCase() : null);
 
         // Track D: Unemployment
-        profile.setIsUnemployed(Boolean.TRUE.equals(req.getIsUnemployed()));
         profile.setUnemployedDesiredNextStep(req.getUnemployedDesiredNextStep() != null ? req.getUnemployedDesiredNextStep().trim().toUpperCase() : null);
         profile.setOtherInterventionDetails(req.getOtherInterventionDetails() != null ? req.getOtherInterventionDetails().trim() : null);
 
@@ -126,7 +125,6 @@ public class AdultEconomicService {
                         .hasBusiness(false)
                         .isCacRegistered(false)
                         .isEmployed(false)
-                        .isUnemployed(false)
                         .isRetired(false)
                         .interestedInAdultCareHome(false)
                         .hasHmo(false)
@@ -220,22 +218,18 @@ public class AdultEconomicService {
             }
         }
 
-        if (req.getIsUnemployed() != null) {
-            boolean unemp = req.getIsUnemployed();
-            profile.setIsUnemployed(unemp);
-            if (unemp) {
-                if (req.getUnemployedDesiredNextStep() == null || !ALLOWED_UNEMPLOYMENT_NEXT_STEPS.contains(req.getUnemployedDesiredNextStep().trim().toUpperCase())) {
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Valid desired next step is required: " + ALLOWED_UNEMPLOYMENT_NEXT_STEPS);
+        if (req.getUnemployedDesiredNextStep() != null && !req.getUnemployedDesiredNextStep().isBlank()) {
+            if (!ALLOWED_UNEMPLOYMENT_NEXT_STEPS.contains(req.getUnemployedDesiredNextStep().trim().toUpperCase())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Valid desired next step is required: " + ALLOWED_UNEMPLOYMENT_NEXT_STEPS);
+            }
+            profile.setUnemployedDesiredNextStep(req.getUnemployedDesiredNextStep().trim().toUpperCase());
+            if ("OTHER".equalsIgnoreCase(profile.getUnemployedDesiredNextStep())) {
+                if (req.getOtherInterventionDetails() == null || req.getOtherInterventionDetails().isBlank()) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Other intervention details must be described.");
                 }
-                profile.setUnemployedDesiredNextStep(req.getUnemployedDesiredNextStep().trim().toUpperCase());
-                if ("OTHER".equalsIgnoreCase(profile.getUnemployedDesiredNextStep())) {
-                    if (req.getOtherInterventionDetails() == null || req.getOtherInterventionDetails().isBlank()) {
-                        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Other intervention details must be described.");
-                    }
-                    profile.setOtherInterventionDetails(req.getOtherInterventionDetails().trim());
-                } else {
-                    profile.setOtherInterventionDetails(req.getOtherInterventionDetails());
-                }
+                profile.setOtherInterventionDetails(req.getOtherInterventionDetails().trim());
+            } else {
+                profile.setOtherInterventionDetails(req.getOtherInterventionDetails());
             }
         }
 
@@ -349,8 +343,8 @@ public class AdultEconomicService {
             }
         }
 
-        if (Boolean.TRUE.equals(req.getIsUnemployed())) {
-            if (req.getUnemployedDesiredNextStep() == null || !ALLOWED_UNEMPLOYMENT_NEXT_STEPS.contains(req.getUnemployedDesiredNextStep().trim().toUpperCase())) {
+        if (req.getUnemployedDesiredNextStep() != null && !req.getUnemployedDesiredNextStep().isBlank()) {
+            if (!ALLOWED_UNEMPLOYMENT_NEXT_STEPS.contains(req.getUnemployedDesiredNextStep().trim().toUpperCase())) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Valid desired next step is required: " + ALLOWED_UNEMPLOYMENT_NEXT_STEPS);
             }
             if ("OTHER".equalsIgnoreCase(req.getUnemployedDesiredNextStep())) {
@@ -391,7 +385,6 @@ public class AdultEconomicService {
                 .employerName(p.getEmployerName())
                 .employerAddress(p.getEmployerAddress())
                 .natureOfEmployment(p.getNatureOfEmployment())
-                .isUnemployed(p.getIsUnemployed())
                 .unemployedDesiredNextStep(p.getUnemployedDesiredNextStep())
                 .otherInterventionDetails(p.getOtherInterventionDetails())
                 .isRetired(p.getIsRetired())

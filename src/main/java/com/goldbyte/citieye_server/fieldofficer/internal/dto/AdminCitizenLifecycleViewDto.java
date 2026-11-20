@@ -20,7 +20,6 @@ public class AdminCitizenLifecycleViewDto {
 
     // Identity & Core Demographics
     private String citizenCode;
-    private String fullName;
     private String firstName;
     private String middleName;
     private String lastName;
@@ -72,7 +71,6 @@ public class AdminCitizenLifecycleViewDto {
     private String employerAddress;
     private String natureOfEmployment;
 
-    private Boolean isUnemployed;
     private String desiredNextStep;
 
     // Social Welfare Alert for Senior Citizens

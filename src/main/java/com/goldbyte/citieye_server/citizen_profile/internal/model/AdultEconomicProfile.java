@@ -86,9 +86,6 @@ public class AdultEconomicProfile {
     private String natureOfEmployment; // FULL_TIME, PART_TIME, CONTRACT, GIG_FREELANCE
 
     // Track D: Unemployment
-    @Column(name = "is_unemployed", nullable = false)
-    private Boolean isUnemployed = false;
-
     @Size(max = 50)
     @Column(name = "unemployed_desired_next_step", length = 50)
     private String unemployedDesiredNextStep; // SEARCH_FOR_JOBS, FUNDS_FOR_BUSINESS, CONTINUE_WITH_SCHOOL, VOCATIONAL_SKILL_ACQUISITION, OTHER

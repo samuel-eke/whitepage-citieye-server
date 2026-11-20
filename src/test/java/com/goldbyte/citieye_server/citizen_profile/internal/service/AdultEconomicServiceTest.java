@@ -118,8 +118,7 @@ class AdultEconomicServiceTest {
     @DisplayName("Validation: Unemployment requires desired next step")
     void testSaveProfile_unemploymentValidation() {
         SaveAdultEconomicProfileRequest req = SaveAdultEconomicProfileRequest.builder()
-                .isUnemployed(true)
-                .unemployedDesiredNextStep(null)
+                .unemployedDesiredNextStep("INVALID_STEP")
                 .build();
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
@@ -188,7 +187,6 @@ class AdultEconomicServiceTest {
         SaveAdultEconomicProfileRequest req = SaveAdultEconomicProfileRequest.builder()
                 .hasBusiness(false)
                 .isEmployed(false)
-                .isUnemployed(false)
                 .isRetired(false)
                 .hasHmo(false)
                 .build();

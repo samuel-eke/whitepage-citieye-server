@@ -57,9 +57,6 @@ public class SaveAdultEconomicProfileRequest {
     private String natureOfEmployment; // FULL_TIME, PART_TIME, CONTRACT, GIG_FREELANCE
 
     // Track D: Unemployment
-    @Builder.Default
-    private Boolean isUnemployed = false;
-
     @Size(max = 50)
     private String unemployedDesiredNextStep; // SEARCH_FOR_JOBS, FUNDS_FOR_BUSINESS, CONTINUE_WITH_SCHOOL, VOCATIONAL_SKILL_ACQUISITION, OTHER
 

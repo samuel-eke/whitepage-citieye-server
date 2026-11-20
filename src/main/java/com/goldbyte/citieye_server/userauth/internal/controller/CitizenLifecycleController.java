@@ -2,8 +2,10 @@ package com.goldbyte.citieye_server.userauth.internal.controller;
 
 import com.goldbyte.citieye_server.userauth.internal.dto.CitizenDependentDto;
 import com.goldbyte.citieye_server.userauth.internal.dto.CitizenLifecycleStatusDto;
+import com.goldbyte.citieye_server.userauth.internal.dto.CitizenLoginResponse;
 import com.goldbyte.citieye_server.userauth.internal.dto.NinUpgradeRequest;
 import com.goldbyte.citieye_server.userauth.internal.service.CitizenLifecycleService;
+import com.goldbyte.citieye_server.userauth.internal.service.CitizenLoginService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -28,6 +30,37 @@ public class CitizenLifecycleController {
 
     @Autowired
     private CitizenLifecycleService citizenLifecycleService;
+
+    @Autowired
+    private CitizenLoginService citizenLoginService;
+
+    /**
+     * Retrieves the complete citizen profile, demographics, vitals, and cohort placement
+     * for the authenticated citizen.
+     */
+    @GetMapping("/profile")
+    @Operation(summary = "Get citizen profile", description = "Returns full profile, demographics, vitals, and cohort placement for the authenticated citizen")
+    public ResponseEntity<?> getProfile() {
+        String citizenCode = getAuthenticatedCitizenCode();
+        if (citizenCode == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("message", "Authentication required to query profile"));
+        }
+
+        try {
+            CitizenLoginResponse profile = citizenLoginService.getProfileByCitizenCode(citizenCode);
+            if (profile == null) {
+                return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                        .body(Map.of("message", "Citizen profile not found for code: " + citizenCode));
+            }
+            return ResponseEntity.ok(profile);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("message", "Failed to retrieve citizen profile: " + e.getMessage()));
+        }
+    }
 
     /**
      * Retrieves all minor dependents linked to the authenticated parent/guardian's NIN.

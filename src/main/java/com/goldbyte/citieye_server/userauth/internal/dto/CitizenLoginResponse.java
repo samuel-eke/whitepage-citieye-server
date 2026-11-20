@@ -52,6 +52,8 @@ public class CitizenLoginResponse {
     private String lga;
     private String residenceLga;
     private String hometown;
+    private String schoolName;
+    private String currentClass;
     private String currentEducationalLevel;
     private String highestEducationalQualification;
     private String courseOfStudy;
