@@ -262,7 +262,7 @@ public class RegLoginController {
     public ResponseEntity<?> citizenLogin(@Valid @RequestBody CitizenLoginRequest request) {
         try {
             CitizenLoginResponse response = citizenLoginService.login(request);
-            RefreshToken refreshToken = refreshTokenService.createRefreshToken(response.getCitizenCode().toUpperCase());
+            RefreshToken refreshToken = refreshTokenService.createRefreshToken(response.getCitizenCode());
             HttpHeaders cookieHeaders = createCookieHeaders(refreshToken.getToken(), 604800);
             return ResponseEntity.ok()
                     .headers(cookieHeaders)
